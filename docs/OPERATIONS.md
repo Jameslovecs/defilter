@@ -6,7 +6,7 @@
 - Public code: https://github.com/Jameslovecs/defilter
 - Worker configuration: `.openai/hosting.json`
 - Storage: managed D1 database (`DB`) and R2 bucket (`BUCKET`)
-- Moderator: the ChatGPT-authenticated email matching the environment secret `ADMIN_EMAIL`
+- Moderator: the verified Firebase-authenticated email matching the environment secret `ADMIN_EMAIL`
 
 No service upgrade or paid API was enabled. Included platform quotas still apply. Ask the owner before adding paid capacity, a domain, or another service.
 
@@ -26,7 +26,7 @@ The public GitHub repository is a source mirror, not the deployment authenticati
 
 Register a new public Site in the destination owner's account, replace only the project ID, preserve the declared D1/R2 bindings, configure the new moderator's `ADMIN_EMAIL` as a secret, and publish via the workflow above. Do not deploy another owner's source with this deployment's project ID.
 
-Sites supplies the trusted `oai-authenticated-user-id` and email headers. Moving to a different host requires a trusted authentication boundary that strips client-supplied identity headers and injects verified identity. Do not expose the Worker directly while trusting arbitrary headers. The platform owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, and `/callback`.
+Configure Firebase Authentication as described in [AUTHENTICATION.md](AUTHENTICATION.md). Ordinary sign-in uses Firebase tokens, not Sites authentication. The optional legacy migration alone relies on Sites stripping/injecting trusted `oai-authenticated-user-*` headers; remove that migration before exposing a Worker through a different host without this guarantee. Do not overwrite platform-owned sign-in/callback routes.
 
 ## Database changes
 
@@ -54,7 +54,7 @@ There is no automatic content classifier. Monitor the queue regularly. Hidden ph
 - Feed: 12 posts/page with stable keyset pagination; replies: most recent 100.
 - Activity: most recent 100 notifications, refreshed when opened; unread badge refreshes every 45 seconds while signed in.
 
-Expired rate-limit and capture rows are cleaned opportunistically during write traffic. There is no cron, email delivery, paid AI model, or ongoing maintenance automation enabled.
+Expired rate-limit and capture rows are cleaned opportunistically during write traffic. Firebase sends account verification and password-reset emails. There is no cron, marketing mail, paid AI model, or ongoing maintenance automation enabled.
 
 The app is not yet capacity-tested for large-scale public traffic. Before expansion, add monitored quotas, abuse detection/CAPTCHA, support escalation, operational backups, and real-device camera coverage. These require a deliberate operational decision, not just a UI change.
 

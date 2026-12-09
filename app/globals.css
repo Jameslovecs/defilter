@@ -1942,3 +1942,207 @@ select:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+/* Account access */
+.account-form {
+  padding: 30px 32px 26px;
+}
+.account-heading {
+  text-align: center;
+  margin-bottom: 25px;
+}
+.account-heading .brand {
+  display: inline-block;
+  margin: 0 0 23px;
+}
+.account-heading h3 {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.account-heading p {
+  color: var(--muted);
+  font-size: 14px;
+  margin-top: 7px;
+}
+.social-signin {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.provider-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  min-height: 44px;
+  padding: 10px 14px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  background: #fff;
+}
+.provider-button:hover:not(:disabled) {
+  background: #fafafa;
+}
+.facebook-mark {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: flex-end;
+  justify-content: center;
+  background: #0866ff;
+  color: white;
+  border-radius: 50%;
+  font:
+    700 23px/19px Arial,
+    sans-serif;
+  overflow: hidden;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 22px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.auth-divider > span {
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.account-form .form {
+  gap: 16px;
+}
+.account-form .form label {
+  font-size: 14px;
+}
+.password-field {
+  position: relative;
+}
+.form .password-field input {
+  padding-right: 45px;
+}
+.password-field > .icon-button {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  color: var(--muted);
+}
+.forgot-link {
+  align-self: flex-end;
+  margin-top: -5px;
+}
+.account-form > .form-error {
+  margin-top: 18px;
+}
+.account-form > .fine-print {
+  text-align: center;
+  margin-top: 20px;
+}
+.account-switch {
+  text-align: center;
+  border-top: 1px solid #efefef;
+  margin-top: 24px;
+  padding-top: 20px;
+  font-size: 14px;
+}
+.account-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.account-success {
+  text-align: center;
+  padding: 12px 0;
+}
+.account-success h4 {
+  font-size: 18px;
+  margin: 14px 0 8px;
+}
+.account-success p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.verification {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  text-align: center;
+}
+.verification > h3 {
+  font-size: 21px;
+  font-weight: 600;
+}
+.verification > p {
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.verification > .button:first-of-type {
+  margin-top: 8px;
+}
+.login-settings {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+}
+.login-settings > p {
+  font-size: 14px;
+}
+.connected-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+}
+.connected-providers .provider-button {
+  width: auto;
+  min-width: 170px;
+  font-size: 13px;
+}
+@media (max-width: 767px) {
+  .account-form {
+    padding: 25px 22px;
+  }
+  .account-heading .brand {
+    margin-bottom: 20px;
+  }
+}
+
+.policy-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+}
+.policy-page > .brand {
+  display: inline-block;
+  margin-bottom: 36px;
+}
+.policy-page h1 {
+  font-size: 28px;
+  letter-spacing: -0.6px;
+  margin: 0 0 28px;
+}
+.policy-page footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 40px;
+  padding-top: 24px;
+  font-size: 14px;
+}
+.policy-page ol {
+  padding-left: 22px;
+  line-height: 1.8;
+}

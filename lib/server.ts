@@ -1,6 +1,14 @@
 import { TOPICS } from "./shared";
 import { jpegDimensions } from "./jpeg";
-export type Bindings = {
+import {
+  AuthError,
+  authConfig,
+  getIdentity,
+  canParticipate,
+  deleteFirebaseIdentity,
+  type AuthBindings,
+} from "./auth-server";
+export type Bindings = AuthBindings & {
   DB: D1Database;
   BUCKET: R2Bucket;
   ADMIN_EMAIL?: string;
@@ -62,13 +70,30 @@ export async function handleApi(
       .split("/")
       .filter(Boolean);
     const method = req.method;
-    const uid = req.headers.get("oai-authenticated-user-id") || "";
-    const email = req.headers.get("oai-authenticated-user-email") || "";
+    if (path.join("/") === "auth/config" && method === "GET")
+      return json(authConfig(req, env));
+    const identity = await getIdentity(req, env);
+    const firebaseUid = identity?.id || "";
+    const linked = firebaseUid
+      ? await db
+          .prepare("SELECT profile_id FROM auth_links WHERE firebase_uid=?")
+          .bind(firebaseUid)
+          .first<{ profile_id: string }>()
+      : null;
+    const uid = linked?.profile_id || firebaseUid;
+    const deletionPending =
+      !!firebaseUid &&
+      !!(await db
+        .prepare("SELECT 1 FROM deleted_auth_users WHERE firebase_uid=?")
+        .bind(firebaseUid)
+        .first());
+    const email = identity?.email || "";
     const admin =
       !!uid &&
+      !!identity?.emailVerified &&
       !!email &&
       !!env.ADMIN_EMAIL &&
-      email.toLowerCase() === env.ADMIN_EMAIL.toLowerCase();
+      email === env.ADMIN_EMAIL.toLowerCase();
     const query = (sql: string, ...args: any[]) =>
       db.prepare(sql).bind(...args);
     const one = async (sql: string, ...args: any[]) =>
@@ -87,9 +112,47 @@ export async function handleApi(
         fail(403, "Please submit from Defilter.");
       if (!uid) fail(401, "Sign in to continue.");
     }
+    if (
+      deletionPending &&
+      path.join("/") === "auth/delete-identity" &&
+      method === "POST"
+    ) {
+      if (!identity || Date.now() / 1000 - identity.authTime > 300)
+        fail(401, "Sign in again to finish deleting your account.");
+      await deleteFirebaseIdentity(req, env);
+      return json({ ok: true });
+    }
+    if (deletionPending && path[0] !== "me")
+      fail(403, "This account has been deleted.");
     const profile = uid
       ? await one("SELECT * FROM profiles WHERE id=?", uid)
       : null;
+    const legacyId = req.headers.get("oai-authenticated-user-id") || "";
+    const legacyProfile =
+      legacyId && legacyId !== uid && !profile
+        ? await one(
+            "SELECT id,handle FROM profiles WHERE id=? AND NOT EXISTS (SELECT 1 FROM auth_links WHERE profile_id=?)",
+            legacyId,
+            legacyId,
+          )
+        : null;
+    if (path.join("/") === "auth/migrate" && method === "POST") {
+      if (!legacyProfile || !identity || !canParticipate(identity))
+        fail(
+          403,
+          "An existing signed-in profile and verified new login are required.",
+        );
+      if (Date.now() / 1000 - identity.authTime > 300)
+        fail(401, "Sign in again to connect your existing profile.");
+      await run(
+        "INSERT INTO auth_links(firebase_uid,profile_id) VALUES(?,?)",
+        firebaseUid,
+        legacyProfile.id,
+      );
+      return json({ ok: true });
+    }
+    if (method !== "GET" && method !== "HEAD" && !canParticipate(identity))
+      fail(403, "Verify your email before creating a profile or sharing.");
     const requireProfile = (allowSuspended = false) => {
       if (!uid) fail(401, "Sign in to continue.");
       if (!profile) fail(428, "Create your profile first.");
@@ -163,6 +226,16 @@ export async function handleApi(
     if (path[0] === "me" && method === "GET")
       return json({
         signedIn: !!uid,
+        account: identity
+          ? {
+              email,
+              emailVerified: identity.emailVerified,
+              provider: identity.provider,
+              canParticipate: canParticipate(identity),
+              deletionPending,
+            }
+          : null,
+        legacyProfile: legacyProfile ? { handle: legacyProfile.handle } : null,
         profile,
         admin,
         hasPosted: profile
@@ -222,16 +295,23 @@ export async function handleApi(
           uid,
         );
       else
-        await run(
-          "INSERT INTO profiles(id,handle,name,bio,color,created_at,accepted_at) VALUES(?,?,?,?,?,?,?)",
-          uid,
-          handle,
-          name,
-          bio,
-          color,
-          now(),
-          now(),
-        );
+        await db.batch([
+          query(
+            "INSERT INTO profiles(id,handle,name,bio,color,created_at,accepted_at) VALUES(?,?,?,?,?,?,?)",
+            uid,
+            handle,
+            name,
+            bio,
+            color,
+            now(),
+            now(),
+          ),
+          query(
+            "INSERT INTO auth_links(firebase_uid,profile_id) VALUES(?,?)",
+            firebaseUid,
+            uid,
+          ),
+        ]);
       return json({ ok: true });
     }
     if (path[0] === "people" && !path[1] && method === "GET") {
@@ -657,14 +737,28 @@ export async function handleApi(
       const b = await body(req);
       if (b.confirm !== profile.handle)
         fail(400, "Type your handle to confirm deletion.");
+      if (!identity || Date.now() / 1000 - identity.authTime > 300)
+        fail(401, "Confirm your sign-in again before deleting your account.");
       const photos = await rows(
         "SELECT photo_key FROM posts WHERE user_id=?",
         uid,
       );
       for (let i = 0; i < photos.length; i += 100)
         await bucket.delete(photos.slice(i, i + 100).map((p) => p.photo_key));
-      await run("DELETE FROM profiles WHERE id=?", uid);
-      return json({ ok: true });
+      await db.batch([
+        query(
+          "INSERT INTO deleted_auth_users(firebase_uid,deleted_at) VALUES(?,?) ON CONFLICT(firebase_uid) DO NOTHING",
+          firebaseUid,
+          now(),
+        ),
+        query("DELETE FROM profiles WHERE id=?", uid),
+      ]);
+      try {
+        await deleteFirebaseIdentity(req, env);
+        return json({ ok: true, identityDeleted: true });
+      } catch {
+        return json({ ok: true, identityDeleted: false }, 202);
+      }
     }
     if (path[0] === "admin") {
       if (!admin) fail(403, "Moderator access required.");
@@ -707,7 +801,8 @@ export async function handleApi(
     }
     return json({ error: "Not found." }, 404);
   } catch (e) {
-    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    if (e instanceof HttpError || e instanceof AuthError)
+      return json({ error: e.message }, e.status);
     console.error(
       "Defilter API error",
       e instanceof Error ? e.message : "Unknown failure",

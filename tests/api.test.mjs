@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile, mkdir, readdir } from "node:fs/promises";
+import { SignJWT, generateKeyPair, exportJWK } from "jose";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 await mkdir("work", { recursive: true });
@@ -10,7 +11,34 @@ await build({
   platform: "browser",
   target: "es2022",
   outfile: "work/test-worker.mjs",
+  define: { "import.meta.env.DEV": "false" },
 });
+const { privateKey, publicKey } = await generateKeyPair("RS256");
+const jwk = {
+  ...(await exportJWK(publicKey)),
+  kid: "qa-key",
+  alg: "RS256",
+  use: "sig",
+};
+const project = "defilter-integration-test";
+const signToken = (user, overrides = {}, key = privateKey) => {
+  const time = Math.floor(Date.now() / 1000);
+  return new SignJWT({
+    sub: user,
+    iss: `https://securetoken.google.com/${project}`,
+    aud: project,
+    iat: time,
+    exp: time + 3600,
+    auth_time: time,
+    email: user === "mod" ? "mod@test.invalid" : `${user}@test.invalid`,
+    email_verified: true,
+    firebase: { sign_in_provider: "password" },
+    ...overrides,
+  })
+    .setProtectedHeader({ alg: "RS256", kid: "qa-key" })
+    .sign(key);
+};
+let deleteAuthFails = false;
 const mf = new Miniflare(
   convertV4MiniflareOptions({
     modules: true,
@@ -18,14 +46,46 @@ const mf = new Miniflare(
     compatibilityDate: "2026-05-01",
     d1Databases: { DB: "defilter-test" },
     r2Buckets: ["BUCKET"],
-    bindings: { ADMIN_EMAIL: "mod@test.invalid" },
+    bindings: {
+      ADMIN_EMAIL: "mod@test.invalid",
+      FIREBASE_PROJECT_ID: project,
+      FIREBASE_API_KEY: "test-public-key",
+      FIREBASE_AUTH_DOMAIN: "defilter-integration-test.firebaseapp.com",
+      FIREBASE_APP_ID: "test-app",
+      AUTH_PROVIDERS: "password,google.com,facebook.com",
+    },
+    outboundService: async (request) => {
+      const url = new URL(request.url);
+      if (
+        url.hostname === "www.googleapis.com" &&
+        url.pathname ===
+          "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+      )
+        return Response.json({ keys: [jwk] });
+      if (
+        url.hostname === "identitytoolkit.googleapis.com" &&
+        url.pathname === "/v1/accounts:delete"
+      )
+        return Response.json(
+          deleteAuthFails
+            ? { error: { message: "CREDENTIAL_TOO_OLD_LOGIN_AGAIN" } }
+            : {},
+          { status: deleteAuthFails ? 400 : 200 },
+        );
+      throw new Error(
+        "Unexpected test network request: " + url.origin + url.pathname,
+      );
+    },
   }),
 );
 const db = await mf.getD1Database("DB");
-for (const sql of (await readFile("drizzle/0000_schema.sql", "utf8")).split(
-  "--> statement-breakpoint",
-))
-  await db.prepare(sql.trim()).run();
+for (const file of (await readdir("drizzle"))
+  .filter((f) => f.endsWith(".sql"))
+  .sort())
+  for (const sql of (await readFile(`drizzle/${file}`, "utf8")).split(
+    "--> statement-breakpoint",
+  ))
+    if (sql.trim()) await db.prepare(sql.trim()).run();
 let checks = 0;
 async function call(
   path,
@@ -36,14 +96,13 @@ async function call(
     origin = "https://defilter.test",
     status = 200,
     raw = false,
+    token,
+    extraHeaders = {},
   } = {},
 ) {
-  const headers = {};
-  if (user) {
-    headers["oai-authenticated-user-id"] = user;
-    headers["oai-authenticated-user-email"] =
-      user === "mod" ? "mod@test.invalid" : `${user}@test.invalid`;
-  }
+  const headers = { ...extraHeaders };
+  if (user || token)
+    headers.authorization = `Bearer ${token || (await signToken(user))}`;
   if (method !== "GET") headers.origin = origin;
   if (body instanceof FormData) {
     const request = new Request("https://defilter.test", {
@@ -96,6 +155,120 @@ async function post(user, caption = "A small good thing", token) {
 }
 try {
   assert.equal((await call("health")).ok, true);
+  const config = await call("auth/config");
+  assert.equal(config.firebase.projectId, project);
+  assert.equal(config.configured, true);
+  assert.deepEqual(config.providers, [
+    "password",
+    "google.com",
+    "facebook.com",
+  ]);
+  assert.equal(config.emulator, undefined);
+  const spoofed = await call("me", {
+    extraHeaders: {
+      "oai-authenticated-user-id": "mod",
+      "oai-authenticated-user-email": "mod@test.invalid",
+    },
+  });
+  assert.equal(spoofed.signedIn, false);
+  await call("me", { token: "garbage", status: 401 });
+  const unsigned =
+    Buffer.from(JSON.stringify({ alg: "none" })).toString("base64url") +
+    "." +
+    Buffer.from(
+      JSON.stringify({
+        sub: "emulator-forgery",
+        iss: `https://securetoken.google.com/${project}`,
+        aud: project,
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        iat: Math.floor(Date.now() / 1000),
+        auth_time: Math.floor(Date.now() / 1000),
+        firebase: { sign_in_provider: "password" },
+        email_verified: true,
+      }),
+    ).toString("base64url") +
+    ".";
+  await call("me", { token: unsigned, status: 401 });
+  await call("me", {
+    token: await signToken("bad-audience", { aud: "other-project" }),
+    status: 401,
+  });
+  await call("me", {
+    token: await signToken("bad-issuer", { iss: "https://evil.test" }),
+    status: 401,
+  });
+  await call("me", {
+    token: await signToken("expired", { exp: 1 }),
+    status: 401,
+  });
+  await call("me", {
+    token: await signToken("future", {
+      iat: Math.floor(Date.now() / 1000) + 600,
+    }),
+    status: 401,
+  });
+  await call("me", {
+    token: await signToken("future-auth", {
+      auth_time: Math.floor(Date.now() / 1000) + 600,
+    }),
+    status: 401,
+  });
+  await call("me", {
+    token: await signToken("anonymous", {
+      firebase: { sign_in_provider: "anonymous" },
+    }),
+    status: 401,
+  });
+  const wrongKeys = await generateKeyPair("RS256");
+  await call("me", {
+    token: await signToken("forged", {}, wrongKeys.privateKey),
+    status: 401,
+  });
+  const unverified = await signToken("unverified", { email_verified: false });
+  assert.equal(
+    (await call("me", { token: unverified })).account.canParticipate,
+    false,
+  );
+  await call("profile", {
+    token: unverified,
+    method: "POST",
+    body: { name: "U", handle: "unverified", accepted: true },
+    status: 403,
+  });
+  assert.equal(
+    (
+      await call("me", {
+        token: await signToken("google", {
+          firebase: { sign_in_provider: "google.com" },
+        }),
+      })
+    ).account.canParticipate,
+    true,
+  );
+  assert.equal(
+    (
+      await call("me", {
+        token: await signToken("facebook", {
+          email: undefined,
+          email_verified: false,
+          firebase: { sign_in_provider: "facebook.com" },
+        }),
+      })
+    ).account.canParticipate,
+    true,
+  );
+  assert.equal(
+    (
+      await call("me", {
+        token: await signToken("unverified-mod", {
+          email: "mod@test.invalid",
+          email_verified: false,
+        }),
+      })
+    ).admin,
+    false,
+  );
+
   assert.equal((await call("me")).signedIn, false);
   await call("capture", { method: "POST", status: 401 });
   await call("profile", {
@@ -112,6 +285,13 @@ try {
     status: 400,
   });
   await create("alice");
+  await call("auth/migrate", {
+    user: "intruder",
+    method: "POST",
+    body: {},
+    extraHeaders: { "oai-authenticated-user-id": "alice" },
+    status: 403,
+  });
   await create("bobby");
   await create("mod");
   await call("profile", {
@@ -340,14 +520,13 @@ try {
   await call("posts?cursor=bad", { status: 400 });
   await create("eve");
   const statuses = await Promise.all(
-    Array.from({ length: 35 }, () =>
+    Array.from({ length: 35 }, async () =>
       mf
         .dispatchFetch("https://defilter.test/api/capture", {
           method: "POST",
           headers: {
             origin: "https://defilter.test",
-            "oai-authenticated-user-id": "eve",
-            "oai-authenticated-user-email": "eve@test.invalid",
+            authorization: `Bearer ${await signToken("eve")}`,
           },
         })
         .then((r) => r.status),
@@ -356,6 +535,84 @@ try {
   assert.equal(statuses.filter((s) => s === 200).length, 30);
   assert.equal(statuses.filter((s) => s === 429).length, 5);
   checks += 35;
+  await create("deletetest");
+  const oldToken = await signToken("deletetest", {
+    auth_time: Math.floor(Date.now() / 1000) - 600,
+  });
+  await call("account", {
+    token: oldToken,
+    method: "DELETE",
+    body: { confirm: "deletetest" },
+    status: 401,
+  });
+  assert.ok((await call("me", { user: "deletetest" })).profile);
+  deleteAuthFails = true;
+  const pending = await call("account", {
+    user: "deletetest",
+    method: "DELETE",
+    body: { confirm: "deletetest" },
+    status: 202,
+  });
+  assert.equal(pending.identityDeleted, false);
+  assert.equal(
+    (await call("me", { user: "deletetest" })).account.deletionPending,
+    true,
+  );
+  await call("capture", { user: "deletetest", method: "POST", status: 403 });
+  await call("auth/delete-identity", {
+    user: "deletetest",
+    method: "POST",
+    body: {},
+    status: 409,
+  });
+  deleteAuthFails = false;
+  await call("auth/delete-identity", {
+    user: "deletetest",
+    method: "POST",
+    body: {},
+  });
+  await db
+    .prepare(
+      "INSERT INTO profiles(id,handle,name,bio,color,created_at,accepted_at) VALUES(?,?,?,?,?,?,?)",
+    )
+    .bind(
+      "legacy",
+      "legacy",
+      "Legacy member",
+      "",
+      "sage",
+      Date.now(),
+      Date.now(),
+    )
+    .run();
+  const beforeMigration = await call("me", {
+    user: "newlogin",
+    extraHeaders: { "oai-authenticated-user-id": "legacy" },
+  });
+  assert.equal(beforeMigration.legacyProfile.handle, "legacy");
+  await call("auth/migrate", {
+    user: "newlogin",
+    method: "POST",
+    body: {},
+    status: 403,
+  });
+  await call("auth/migrate", {
+    user: "newlogin",
+    method: "POST",
+    body: {},
+    extraHeaders: { "oai-authenticated-user-id": "legacy" },
+  });
+  assert.equal(
+    (await call("me", { user: "newlogin" })).profile.handle,
+    "legacy",
+  );
+  await call("auth/migrate", {
+    user: "different",
+    method: "POST",
+    body: {},
+    extraHeaders: { "oai-authenticated-user-id": "legacy" },
+    status: 403,
+  });
   console.log(
     `PASS: ${checks} API checks. Auth, CSRF, onboarding, camera token replay, persistence, ownership, follows, comments, notifications, private saves, search, blocks, reports, moderation, export, and deletion.`,
   );

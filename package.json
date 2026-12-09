@@ -14,13 +14,16 @@
     "test": "node tests/api.test.mjs",
     "format": "prettier --write app lib tests docs README.md vite.config.ts",
     "db:migrate": "node scripts/migrate-local.mjs",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "dev:auth": "npx --yes firebase-tools@15.38.1 emulators:start --only auth --project demo-defilter"
   },
   "dependencies": {
     "lucide-react": "^1.31.0",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "firebase": "13.5.0",
+    "jose": "6.3.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.72.1",

@@ -47,6 +47,16 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { InfoContent } from "./info-content";
+import { AccountForm, VerifyEmail, LoginSettings } from "./account-ui";
+import {
+  authToken,
+  watchAccount,
+  accountSignOut,
+  accountProviders,
+  reauthenticate,
+  authMessage,
+} from "../lib/auth-client";
 import {
   dailyPrompt,
   EXAMPLES,
@@ -59,6 +69,14 @@ import {
 
 type Me = {
   signedIn: boolean;
+  account: {
+    email: string;
+    emailVerified: boolean;
+    provider: string;
+    canParticipate: boolean;
+    deletionPending: boolean;
+  } | null;
+  legacyProfile: { handle: string } | null;
   profile: Profile | null;
   admin: boolean;
   hasPosted: boolean;
@@ -67,6 +85,9 @@ type Me = {
 type ModalState = {
   type:
     | "signin"
+    | "verify"
+    | "migrate"
+    | "finishDelete"
     | "profile"
     | "camera"
     | "post"
@@ -89,18 +110,22 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
 }
 const initialMe: Me = {
   signedIn: false,
+  account: null,
+  legacyProfile: null,
   profile: null,
   admin: false,
   hasPosted: false,
   unread: 0,
 };
 async function api(path: string, options: RequestInit = {}) {
+  const token = await authToken();
   const response = await fetch(`/api/${path}`, {
     ...options,
     headers: {
       ...(options.body instanceof FormData
         ? {}
         : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
   });
@@ -262,19 +287,67 @@ export default function Defilter() {
     return () => clearTimeout(t);
   }, [search]);
   useEffect(() => {
-    refreshMe()
-      .catch((e) => setError(e.message))
-      .finally(() => setReady(true));
+    let alive = true;
+    let unsubscribe = () => {};
+    let initialized = false;
+    watchAccount(async (user) => {
+      if (!alive) return;
+      if (initialized && !user) {
+        setView("feed");
+        setTab("everyone");
+        setHandle("");
+        setModal(null);
+      }
+      initialized = true;
+      try {
+        await refreshMe();
+        if (alive) setRevision((v) => v + 1);
+      } catch (e) {
+        if (alive) setError((e as Error).message);
+      } finally {
+        if (alive) setReady(true);
+      }
+    })
+      .then((stop) => {
+        if (alive) unsubscribe = stop;
+        else stop();
+      })
+      .catch((e) => {
+        if (alive) {
+          setError(authMessage(e));
+          setReady(true);
+        }
+      });
     const p = new URLSearchParams(location.search).get("post");
     if (p)
       api(`posts/${encodeURIComponent(p)}`)
         .then((d) => setModal({ type: "post", post: d.post }))
         .catch((e) => setToast(e.message));
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
   }, [refreshMe]);
   useEffect(() => {
     if (!ready) return;
-    if (me.signedIn && !me.profile) setModal({ type: "profile" });
-  }, [ready, me.signedIn, me.profile]);
+    if (me.signedIn && !me.profile)
+      setModal({
+        type: me.account?.deletionPending
+          ? "finishDelete"
+          : !me.account?.canParticipate
+            ? "verify"
+            : me.legacyProfile
+              ? "migrate"
+              : "profile",
+      });
+  }, [
+    ready,
+    me.signedIn,
+    me.profile,
+    me.account?.canParticipate,
+    me.account?.deletionPending,
+    me.legacyProfile?.handle,
+  ]);
   useEffect(() => {
     if (!me.signedIn) return;
     const id = setInterval(() => refreshMe().catch(() => {}), 45000);
@@ -285,8 +358,16 @@ export default function Defilter() {
       setModal({ type: "signin" });
       return false;
     }
+    if (!me.account?.canParticipate) {
+      setModal({ type: "verify" });
+      return false;
+    }
+    if (me.account?.deletionPending) {
+      setModal({ type: "finishDelete" });
+      return false;
+    }
     if (!me.profile) {
-      setModal({ type: "profile" });
+      setModal({ type: me.legacyProfile ? "migrate" : "profile" });
       return false;
     }
     if (shared && !me.hasPosted) {
@@ -295,6 +376,40 @@ export default function Defilter() {
       return false;
     }
     return true;
+  };
+  const accountStep = () =>
+    !me.signedIn
+      ? "signin"
+      : me.account?.deletionPending
+        ? "finishDelete"
+        : !me.account?.canParticipate
+          ? "verify"
+          : me.legacyProfile
+            ? "migrate"
+            : "profile";
+  const signedOut = async () => {
+    await accountSignOut();
+    setMe(initialMe);
+    setModal(null);
+    setView("feed");
+    setTab("everyone");
+    setHandle("");
+    setRevision((v) => v + 1);
+  };
+  const signedIn = async () => {
+    const data = await refreshMe();
+    setModal(
+      data.account?.deletionPending
+        ? { type: "finishDelete" }
+        : !data.account?.canParticipate
+          ? { type: "verify" }
+          : data.legacyProfile
+            ? { type: "migrate" }
+            : !data.profile
+              ? { type: "profile" }
+              : null,
+    );
+    setRevision((v) => v + 1);
   };
   const navigate = (v: View, h = "") => {
     if (["saved", "activity", "settings", "admin"].includes(v) && !ensure())
@@ -573,9 +688,7 @@ export default function Defilter() {
             ) : (
               <button
                 className="button compact dark"
-                onClick={() =>
-                  setModal({ type: me.signedIn ? "profile" : "signin" })
-                }
+                onClick={() => setModal({ type: accountStep() })}
               >
                 Join Defilter
               </button>
@@ -987,14 +1100,23 @@ export default function Defilter() {
                       >
                         Edit profile
                       </button>
-                      <a
+                      <button
                         className="button text-button"
-                        href="/signout-with-chatgpt?return_to=/"
-                        target="_top"
+                        onClick={signedOut}
                       >
                         <LogOut size={17} />
                         Sign out
-                      </a>
+                      </button>
+                    </SettingsSection>
+                    <SettingsSection
+                      title="Sign-in methods"
+                      description="Manage how you sign in to Defilter."
+                    >
+                      <LoginSettings
+                        email={me.account?.email || ""}
+                        onChanged={refresh}
+                        notify={notify}
+                      />
                     </SettingsSection>
                     <SettingsSection
                       title="People you’ve blocked"
@@ -1159,7 +1281,7 @@ export default function Defilter() {
                   onClick={() =>
                     me.profile
                       ? navigate("profile")
-                      : setModal({ type: me.signedIn ? "profile" : "signin" })
+                      : setModal({ type: accountStep() })
                   }
                 >
                   <Avatar
@@ -1178,9 +1300,7 @@ export default function Defilter() {
                 {!me.profile && (
                   <button
                     className="text-button"
-                    onClick={() =>
-                      setModal({ type: me.signedIn ? "profile" : "signin" })
-                    }
+                    onClick={() => setModal({ type: accountStep() })}
                   >
                     Join
                   </button>
@@ -1303,51 +1423,66 @@ export default function Defilter() {
         </div>
       )}
       {modal?.type === "signin" && (
-        <Modal title="Join Defilter" onClose={() => setModal(null)}>
-          <div className="signin-body">
-            <span className="signin-icon">
-              <Focus size={40} />
-            </span>
-            <h3>Share a photo. Stay connected.</h3>
-            <p>Camera-only photos and conversations with people you follow.</p>
-            <a
-              href="/signin-with-chatgpt?return_to=/"
-              target="_top"
-              className="button primary full"
-            >
-              <LogIn size={19} />
-              Continue with ChatGPT
-            </a>
-            <small>
-              Secure sign-in. No new password. Your email stays private.
-            </small>
-            <div className="signin-benefits">
-              <span>
-                <Check size={15} />
-                Free to join
-              </span>
-              <span>
-                <Check size={15} />
-                18+ community
-              </span>
-              <span>
-                <Check size={15} />
-                No beauty filters
-              </span>
-            </div>
-            <p className="fine-print">
-              By joining, you agree to our{" "}
-              <button onClick={() => setModal({ type: "rules" })}>
-                community guidelines
-              </button>{" "}
-              and{" "}
-              <button onClick={() => setModal({ type: "privacy" })}>
-                privacy notice
-              </button>
-              .
+        <Modal title="Sign in to Defilter" onClose={() => setModal(null)}>
+          <AccountForm
+            onSuccess={signedIn}
+            onInfo={(type) => setModal({ type })}
+          />
+        </Modal>
+      )}
+      {modal?.type === "verify" && (
+        <Modal title="Verify email" onClose={() => setModal(null)}>
+          <VerifyEmail
+            email={me.account?.email || "your email"}
+            onVerified={signedIn}
+            onSignOut={() => {
+              setMe(initialMe);
+              setModal({ type: "signin" });
+              setView("feed");
+            }}
+          />
+        </Modal>
+      )}
+      {modal?.type === "migrate" && (
+        <Modal
+          title="Keep your existing profile"
+          onClose={() => setModal(null)}
+        >
+          <div className="modal-body form">
+            <p>
+              Connect your new login to{" "}
+              <strong>@{me.legacyProfile?.handle}</strong> to keep your photos
+              and connections.
             </p>
+            <button
+              className="button primary"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await send("auth/migrate", {});
+                  await signedIn();
+                  notify("Your login has been updated.");
+                } catch (e) {
+                  notify((e as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Connect this profile
+            </button>
+            <button
+              className="text-button"
+              onClick={() => setModal({ type: "profile" })}
+            >
+              Create a separate profile
+            </button>
           </div>
         </Modal>
+      )}
+      {modal?.type === "finishDelete" && (
+        <FinishDeletion onClose={() => setModal(null)} onDone={signedOut} />
       )}
       {modal?.type === "profile" && (
         <ProfileEditor
@@ -1490,13 +1625,14 @@ export default function Defilter() {
         <DeleteAccount
           handle={me.profile?.handle || ""}
           onClose={() => setModal(null)}
-          onDone={() => {
-            setModal(null);
-            setMe({ ...initialMe, signedIn: true });
-            setView("feed");
-            refresh();
-            notify("Your Defilter account and photos have been deleted.");
-            location.assign("/signout-with-chatgpt?return_to=/");
+          onDone={async (complete) => {
+            if (complete) {
+              await signedOut();
+              notify("Your account and photos have been deleted.");
+            } else {
+              await refreshMe();
+              setModal({ type: "finishDelete" });
+            }
           }}
         />
       )}
@@ -2457,8 +2593,13 @@ function DeleteAccount({
 }: {
   handle: string;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (complete: boolean) => Promise<void>;
 }) {
+  const [password, setPassword] = useState(""),
+    [needsPassword, setNeedsPassword] = useState(false);
+  useEffect(() => {
+    accountProviders().then((p) => setNeedsPassword(p.includes("password")));
+  }, []);
   const [confirm, setConfirm] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -2470,8 +2611,9 @@ function DeleteAccount({
           e.preventDefault();
           setBusy(true);
           try {
-            await send("account", { confirm }, "DELETE");
-            onDone();
+            await reauthenticate(password);
+            const result = await send("account", { confirm }, "DELETE");
+            await onDone(result.identityDeleted);
           } catch (e) {
             setError((e as Error).message);
           } finally {
@@ -2481,9 +2623,27 @@ function DeleteAccount({
       >
         <p>
           This permanently deletes your Defilter profile, uploaded photos,
-          replies, saved moments, and connections. Your ChatGPT account is
-          unaffected.
+          replies, saved moments, connections, and Defilter login. Your Google
+          account is unaffected.
         </p>
+        {needsPassword && (
+          <label>
+            Current password
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+        )}
+        {!needsPassword && (
+          <p className="fine-print">
+            You’ll confirm your identity with your sign-in provider before
+            deletion.
+          </p>
+        )}
         <label>
           Type <strong>{handle}</strong> to confirm
           <input
@@ -2516,153 +2676,67 @@ function DeleteAccount({
     </Modal>
   );
 }
-function InfoContent({ kind }: { kind: string }) {
+function FinishDeletion({
+  onClose,
+  onDone,
+}: {
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  const [password, setPassword] = useState(""),
+    [needsPassword, setNeedsPassword] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    accountProviders().then((p) => setNeedsPassword(p.includes("password")));
+  }, []);
   return (
-    <div className="info-content">
-      {kind === "about" ? (
-        <>
-          <h3>Photos without filters.</h3>
-          <p>
-            Defilter is a place to share everyday photos. Take a picture with
-            the camera, add a caption, and post it. There are no uploads, beauty
-            filters, or editing tools.
+    <Modal title="Finish deleting your account" onClose={onClose}>
+      <form
+        className="modal-body form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError("");
+          try {
+            await reauthenticate(password);
+            await send("auth/delete-identity", {});
+            await onDone();
+          } catch (e) {
+            setError(authMessage(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <p>
+          Your Defilter content has been deleted. Confirm your identity once
+          more to remove the remaining login.
+        </p>
+        {needsPassword && (
+          <label>
+            Password
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
           </p>
-          <h4>Share first. Then connect.</h4>
-          <p>
-            Post a photo to start following people and commenting. Your feed
-            shows recent posts in order, with no public like counts.
-          </p>
-          <h4>About camera photos</h4>
-          <p>
-            Defilter does not add filters or retouch your photos. Devices still
-            process camera images, and a browser cannot verify what is in front
-            of the lens. You can report misleading content from a post’s menu.
-          </p>
-          <a
-            href="https://github.com/Jameslovecs/defilter"
-            target="_blank"
-            rel="noreferrer"
-            className="text-button"
-          >
-            Explore the open-source project <ChevronRight size={15} />
-          </a>
-        </>
-      ) : kind === "rules" ? (
-        <>
-          <p className="lead">
-            Be real. Be kind. Leave room for other people to be themselves.
-          </p>
-          <h4>Capture here, share honestly.</h4>
-          <p>
-            Use Defilter’s live camera. No uploaded photos, beauty filters, face
-            reshaping, or deceptive screen rephotography. Your face doesn’t have
-            to be in the picture. Captions should represent the moment honestly.
-          </p>
-          <h4>We promise tools, not proof.</h4>
-          <p>
-            “Camera moment” means a photo was submitted through our camera flow.
-            It is not a forensic guarantee. Browsers and devices process images,
-            and a web app cannot rule out virtual cameras, altered device feeds,
-            or photos of screens. Report misleading content so it can be
-            reviewed.
-          </p>
-          <h4>Connection comes first.</h4>
-          <p>
-            Share at least one moment before following people or replying. Be
-            curious and respectful. No harassment, hate, sexual content, graphic
-            violence, scams, spam, or impersonation. Don’t comment on someone’s
-            body or appearance without invitation.
-          </p>
-          <h4>Respect everyone’s boundaries.</h4>
-          <p>
-            This community is for adults 18 and over. Ask permission before
-            sharing identifiable people. Never post private documents, someone’s
-            address, or identifying information without consent.
-          </p>
-          <h4>You’re in control.</h4>
-          <p>
-            Delete your moments and replies, remove replies on your own posts,
-            block members, and report concerns from the moment menu. Reports go
-            to the site owner for manual review; there is no guaranteed response
-            time. Content can be removed and accounts suspended for breaking
-            these rules.
-          </p>
-          <h4>Keep your own limits.</h4>
-          <p>
-            No daily streak to protect. No ranking to climb. Take a break
-            whenever you want. Your feed will be here.
-          </p>
-        </>
-      ) : (
-        <>
-          <p className="lead">
-            Clear boundaries make room for real connection.
-          </p>
-          <small>Effective December 9, 2026</small>
-          <h4>What is public</h4>
-          <p>
-            Your display name, handle, bio, avatar color, posted photos, and
-            replies are visible to anyone, including signed-out visitors. Don’t
-            share sensitive information. Saved moments, notifications, and your
-            block list are private to your account. Reports are visible to the
-            site owner.
-          </p>
-          <h4>What we collect and why</h4>
-          <p>
-            ChatGPT sign-in supplies a site-specific user ID and email. We use
-            the ID for ownership and access; email is used only to recognize the
-            configured moderator and is not stored in the public profile. We
-            store your profile, camera photos, captions, replies, follows, saved
-            moments, notifications, reports, and temporary capture/rate-limit
-            records to operate Defilter.
-          </p>
-          <h4>Your camera</h4>
-          <p>
-            Camera access is requested only when you open it. Audio is never
-            requested. A still image uploads only when you press “Share moment.”
-            Defilter encodes the camera frame as a JPEG without beauty tools or
-            image filters. No location permission is requested and source camera
-            metadata is not copied.
-          </p>
-          <h4>Hosting and sign-in</h4>
-          <p>
-            The service uses ChatGPT Sites for hosting and sign-in and
-            Cloudflare-backed database and object storage. These providers
-            process requests under their own policies. Authentication may use
-            essential cookies. Defilter does not install advertising trackers or
-            sell your data. Example images are bundled with the app.
-          </p>
-          <h4>Retention and deletion</h4>
-          <p>
-            Content stays until you delete it or your account. Account deletion
-            removes your live profile, photos, replies, and connections.
-            Provider logs and backups may persist under provider retention
-            policies. Copies others have made cannot be recalled. Export your
-            data from Settings before deleting.
-          </p>
-          <h4>Blocking and visibility</h4>
-          <p>
-            Blocking limits signed-in discovery and interaction in both
-            directions. It does not make your public profile or photos private
-            to signed-out visitors. There are no private messages or
-            private-post controls in this release.
-          </p>
-          <h4>Questions or concerns</h4>
-          <p>
-            Use the report action for community concerns. For technical or
-            privacy support, open an issue in the{" "}
-            <a
-              href="https://github.com/Jameslovecs/defilter/issues"
-              target="_blank"
-              rel="noreferrer"
-            >
-              project repository
-            </a>
-            . GitHub issues are public: do not include private information or
-            sensitive photos.
-          </p>
-        </>
-      )}
-    </div>
+        )}
+        <button className="button danger" disabled={busy}>
+          {busy && <Loader2 size={17} className="spin" />}Confirm and finish
+        </button>
+        <button type="button" className="text-button" onClick={onDone}>
+          Sign out for now
+        </button>
+      </form>
+    </Modal>
   );
 }

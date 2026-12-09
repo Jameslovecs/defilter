@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local development. Never use emulator settings in production.
+FIREBASE_PROJECT_ID=demo-defilter
+FIREBASE_API_KEY=demo-api-key
+FIREBASE_AUTH_DOMAIN=demo-defilter.firebaseapp.com
+FIREBASE_APP_ID=demo-app-id
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+AUTH_PROVIDERS=password,google.com

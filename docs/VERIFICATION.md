@@ -29,4 +29,15 @@ The synthetic image and test profile were never seeded or uploaded to production
 
 The local sign-in path is a simulation of Sites identity. Real-device iOS/Android camera permission behavior, hardware switching, long-duration/network-loss uploads, assistive-technology behavior, high-traffic performance, and external-user authentication across different ChatGPT accounts have not been exhaustively tested. The app has not received a penetration test or staffed moderation review.
 
-Public deployment verification is recorded by the release/deployment result and final delivery. Public browsing is available without authentication; participation uses ChatGPT sign-in.
+## Live deployment checks
+
+- Published successfully at https://defilter.jamesbonds520.chatgpt.site.
+- Homepage and `/api/health` returned HTTP 200; the database health check returned `ok: true`.
+- Public feed returned an empty real community, with no seeded test users or photos.
+- Anonymous capture attempts returned HTTP 401.
+- Supplying forged `oai-authenticated-user-*` headers did not establish an identity: `/api/me` still returned `signedIn: false`.
+- The sign-in entry returned HTTP 302 to `auth.openai.com`.
+- The deployed UI loaded, showed its labeled examples and working sign-in dialog, and reported no browser errors during inspection.
+- GitHub repository visibility was confirmed PUBLIC.
+
+Public browsing is available without authentication; participation uses ChatGPT sign-in. No actual user profile or photo was created during live verification.

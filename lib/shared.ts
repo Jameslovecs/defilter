@@ -7,35 +7,35 @@ export const TOPICS = [
 ] as const;
 export const PROMPTS = [
   {
-    title: "Something small. Something good.",
+    title: "Your morning",
     description:
       "The coffee, the light, the tiny win. What made you pause today?",
   },
   {
-    title: "The view from right here.",
+    title: "Your view right now",
     description:
       "No perfect destination needed. Show us where life finds you today.",
   },
   {
-    title: "A little beautifully ordinary.",
+    title: "On your desk",
     description:
       "Your desk. Your walk home. The things that quietly make up your day.",
   },
   {
-    title: "Your kind of recharge.",
+    title: "Taking a break",
     description: "What does taking a breath look like for you today?",
   },
   {
-    title: "A moment worth keeping.",
+    title: "Something you noticed",
     description:
       "It doesn’t have to be a big one. Just something that feels like you.",
   },
   {
-    title: "Life, between the plans.",
+    title: "On your way home",
     description: "An unplanned pause, a detour, a little bit of real life.",
   },
   {
-    title: "Hello from your corner.",
+    title: "Where you are right now",
     description: "Show us a small piece of your world, exactly as it is.",
   },
 ];
@@ -98,8 +98,7 @@ export const EXAMPLES: Post[] = [
     name: "A slower morning",
     handle: "example",
     color: "coral",
-    caption:
-      "Coffee before the world gets loud. A small thing, but a good thing.",
+    caption: "First coffee of the day.",
     topic: "Little joys",
     prompt: "",
     photo: "/examples/coffee.jpg",
@@ -117,7 +116,7 @@ export const EXAMPLES: Post[] = [
     name: "The long way home",
     handle: "example",
     color: "sage",
-    caption: "Took the scenic route. Forgot what I was rushing for.",
+    caption: "Took the long way home.",
     topic: "Outside",
     prompt: "",
     photo: "/examples/walk.jpg",
@@ -135,8 +134,7 @@ export const EXAMPLES: Post[] = [
     name: "A work in progress",
     handle: "example",
     color: "blue",
-    caption:
-      "An ordinary afternoon, a very full notebook, and a little room to think.",
+    caption: "Desk, notebook, afternoon light.",
     topic: "Everyday life",
     prompt: "",
     photo: "/examples/desk.jpg",

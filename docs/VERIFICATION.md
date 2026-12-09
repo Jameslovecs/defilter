@@ -41,3 +41,12 @@ The local sign-in path is a simulation of Sites identity. Real-device iOS/Androi
 - GitHub repository visibility was confirmed PUBLIC.
 
 Public browsing is available without authentication; participation uses ChatGPT sign-in. No actual user profile or photo was created during live verification.
+
+## Simplified interface update — December 9, 2026
+
+Replaced the promotional hero, colored cards, decorative type, and feed topic chips with a white interface, plain navigation, a single-column photo feed, and compact post controls. Profiles, Explore, and Saved use photo grids. Camera capture, sign-in, dialogs, and forms use the same simpler styling. Examples remain explicitly labeled stock photography.
+
+- TypeScript and all 112 API/storage checks passed after the redesign.
+- Visually inspected the feed at 1440px and 390px, and profile navigation/grid at 1024px. No horizontal document overflow was found at 390px.
+- Completed local onboarding, synthetic camera capture, captioning, publishing, saving, commenting, and opening the saved-photo grid. Checked mobile composer and comments layouts. No browser errors were captured during that flow.
+- Browser tests used loopback-only synthetic identity and media; nothing was added to production.

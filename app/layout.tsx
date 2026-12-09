@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Defilter — Come as you are",
+  title: "Defilter — Photos without filters",
   description:
-    "A little less perfect. A lot more you. Share camera-only moments and find connection in everyday life. No beauty filters. No public like counts.",
+    "Share photos straight from your camera. No uploads, beauty filters, or public like counts.",
   icons: { icon: "/favicon.svg" },
   manifest: "/manifest.webmanifest",
   openGraph: {
-    title: "Defilter — Come as you are",
+    title: "Defilter — Photos without filters",
     description:
-      "Real moments. Real connection. A camera-first social space without the pressure to be perfect.",
+      "Share photos straight from your camera. Follow people, leave comments, and see everyday life without filters.",
     type: "website",
   },
 };

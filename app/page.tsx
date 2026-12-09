@@ -31,6 +31,7 @@ import {
   Menu,
   MessageCircle,
   Plus,
+  SquarePlus,
   RefreshCw,
   Search,
   Send,
@@ -143,14 +144,7 @@ function Avatar({
   );
 }
 function Brand() {
-  return (
-    <span className="brand">
-      <span className="brand-icon">
-        <Focus size={28} strokeWidth={2.5} />
-      </span>
-      defilter<span className="brand-dot">.</span>
-    </span>
-  );
+  return <span className="brand">defilter</span>;
 }
 function Modal({
   children,
@@ -297,7 +291,7 @@ export default function Defilter() {
     }
     if (shared && !me.hasPosted) {
       setModal({ type: "camera" });
-      notify("One real moment opens the conversation. Share yours first.");
+      notify("Share a photo before following people or commenting.");
       return false;
     }
     return true;
@@ -411,7 +405,7 @@ export default function Defilter() {
       );
       if (modal?.post?.id === p.id)
         setModal({ ...modal, post: { ...p, saved: p.saved ? 0 : 1 } });
-      notify(p.saved ? "Removed from saved moments." : "Saved just for you.");
+      notify(p.saved ? "Post removed from saved." : "Post saved.");
       if (view === "saved") refresh();
     } catch (e) {
       notify((e as Error).message);
@@ -431,31 +425,26 @@ export default function Defilter() {
     const url = `${location.origin}/?post=${p.id}`;
     try {
       await navigator.clipboard.writeText(url);
-      notify("Moment link copied.");
+      notify("Post link copied.");
     } catch {
       notify("Copy this link from your browser: " + url);
     }
   };
   const navItems: [View, string, any][] = [
-    ["feed", "Your feed", Home],
+    ["feed", "Home", Home],
     ["explore", "Explore", Compass],
-    ["activity", "Activity", Bell],
-    ["saved", "Saved moments", Bookmark],
+    ["activity", "Notifications", Bell],
+    ["saved", "Saved", Bookmark],
   ];
-  const title =
-    view === "feed"
-      ? "Your daily dose of real."
-      : view === "explore"
-        ? "A world of ordinary wonders."
-        : view === "saved"
-          ? "A little worth keeping."
-          : view === "activity"
-            ? "Good things start with hello."
-            : view === "settings"
-              ? "Make yourself at home."
-              : view === "admin"
-                ? "Keep the community kind."
-                : "Come as you are.";
+  const title = {
+    feed: "Home",
+    explore: "Explore",
+    saved: "Saved",
+    activity: "Notifications",
+    settings: "Settings",
+    admin: "Moderation",
+    profile: "Profile",
+  }[view];
   return (
     <div className="app-shell">
       <a href="#main" className="skip-link">
@@ -472,15 +461,16 @@ export default function Defilter() {
         >
           <Brand />
         </button>
-        <div className="sidebar-tag">Less perfect. More connected.</div>
         <nav aria-label="Main navigation">
           {navItems.map(([v, label, Icon]) => (
             <button
               key={v}
+              aria-label={label}
+              aria-current={view === v ? "page" : undefined}
               className={`nav-item ${view === v ? "active" : ""}`}
               onClick={() => navigate(v)}
             >
-              <Icon size={21} />
+              <Icon size={25} strokeWidth={1.7} />
               <span>{label}</span>
               {v === "activity" && me.unread > 0 && (
                 <span className="notification-count">
@@ -489,23 +479,25 @@ export default function Defilter() {
               )}
             </button>
           ))}
-          <span className="nav-divider" />
           <button
+            aria-label="Profile"
             className={`nav-item ${view === "profile" ? "active" : ""}`}
             onClick={() => navigate("profile")}
           >
-            <User size={21} />
-            Your profile
+            <User size={25} strokeWidth={1.7} />
+            <span>Profile</span>
           </button>
           <button
+            aria-label="Settings"
             className={`nav-item ${view === "settings" ? "active" : ""}`}
             onClick={() => navigate("settings")}
           >
-            <Settings size={21} />
-            Settings
+            <Settings size={25} strokeWidth={1.7} />
+            <span>Settings</span>
           </button>
           {me.admin && (
             <button
+              aria-label="Moderation"
               className={`nav-item ${view === "admin" ? "active" : ""}`}
               onClick={() => navigate("admin")}
             >
@@ -515,27 +507,18 @@ export default function Defilter() {
           )}
         </nav>
         <button
-          className="button primary share-button"
+          aria-label="Create"
+          className="nav-item create-nav"
           onClick={() => {
             if (ensure()) setModal({ type: "camera" });
           }}
         >
-          <Plus size={20} />
-          Share a moment
+          <SquarePlus size={25} strokeWidth={1.7} />
+          <span>Create</span>
         </button>
         <div className="sidebar-bottom">
-          <div className="mini-manifesto">
-            <HeartHandshake size={23} />
-            <p>
-              A little less scrolling.
-              <br />
-              <strong>A little more belonging.</strong>
-            </p>
-          </div>
           <div className="sidebar-links">
-            <button onClick={() => setModal({ type: "about" })}>
-              Our story
-            </button>
+            <button onClick={() => setModal({ type: "about" })}>About</button>
             <span>·</span>
             <button onClick={() => setModal({ type: "rules" })}>
               Guidelines
@@ -545,28 +528,6 @@ export default function Defilter() {
               Privacy
             </button>
           </div>
-          <button
-            className="account-button"
-            onClick={() =>
-              me.profile
-                ? navigate("profile")
-                : setModal({ type: me.signedIn ? "profile" : "signin" })
-            }
-          >
-            <Avatar
-              name={me.profile?.name || "You"}
-              color={me.profile?.color}
-            />
-            <span>
-              <strong>{me.profile?.name || "Your unfiltered self"}</strong>
-              <small>
-                {me.profile
-                  ? "@" + me.profile.handle
-                  : "Join the good kind of social"}
-              </small>
-            </span>
-            {me.profile ? <ChevronRight size={17} /> : <LogIn size={18} />}
-          </button>
         </div>
       </aside>
       <div className="page-shell">
@@ -582,12 +543,6 @@ export default function Defilter() {
             <button className="brand-button" onClick={() => navigate("feed")}>
               <Brand />
             </button>
-          </div>
-          <div className="topbar-label">
-            <span className="tiny-sun">
-              <Sun size={18} />
-            </span>
-            A space to be yourself
           </div>
           <div className="topbar-actions">
             <button
@@ -627,7 +582,7 @@ export default function Defilter() {
             )}
           </div>
         </header>
-        <main id="main" className="main-layout">
+        <main id="main" className={`main-layout view-${view}`}>
           <section className="main-column">
             {me.profile?.suspended ? (
               <div className="notice">
@@ -645,103 +600,14 @@ export default function Defilter() {
                 </p>
               </div>
             ) : null}
-            {view === "feed" && (
-              <div className="hero">
-                <div className="hero-copy">
-                  <span className="eyebrow">
-                    <span />
-                    REAL LIFE. GOOD COMPANY.
-                  </span>
-                  <h1>
-                    Life looks better
-                    <br />
-                    <span>unfiltered.</span>
-                    <svg
-                      className="hand-line"
-                      width="270"
-                      height="16"
-                      viewBox="0 0 270 16"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M3 11Q133-6 266 7M38 14Q160 2 239 12"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                  </h1>
-                  <p>
-                    No touch-ups. No keeping up.
-                    <br />
-                    Just everyday moments, and the people in them.
-                  </p>
-                  <button
-                    className="button primary"
-                    onClick={() => {
-                      if (ensure()) setModal({ type: "camera" });
-                    }}
-                  >
-                    <Camera size={19} />
-                    Share your real
-                  </button>
-                  <div className="hero-note">
-                    <ShieldCheck size={14} />
-                    Camera only. Always you.
-                  </div>
-                </div>
-                <div className="hero-visual" aria-hidden="true">
-                  <div className="scribble-star">✳</div>
-                  <div className="polaroid back">
-                    <img src="/examples/walk.jpg" alt="" />
-                    <span>a little fresh air.</span>
-                  </div>
-                  <div className="polaroid front">
-                    <span className="photo-tape" />
-                    <img src="/examples/coffee.jpg" alt="" />
-                    <span>nothing fancy. just today.</span>
-                  </div>
-                  <span className="photo-note">
-                    the little things
-                    <br />
-                    are the big things.
-                  </span>
-                  <span className="image-credit">
-                    Illustrative stock photos
-                  </span>
-                </div>
-              </div>
-            )}
-            <div className="section-heading">
-              <div>
-                <span className="eyebrow muted">
-                  {view === "feed"
-                    ? "THE EVERYDAY, SHARED"
-                    : view === "explore"
-                      ? "FIND YOUR KIND OF PEOPLE"
-                      : view === "profile"
-                        ? "A LITTLE PIECE OF LIFE"
-                        : view === "saved"
-                          ? "ONLY VISIBLE TO YOU"
-                          : view === "admin"
-                            ? "COMMUNITY CARE"
-                            : "YOUR CORNER OF DEFILTER"}
-                </span>
+            {view !== "feed" && view !== "profile" && (
+              <div className="section-heading">
                 <h1 className="section-title">{title}</h1>
               </div>
-              {["feed", "explore"].includes(view) && (
-                <button
-                  className="icon-button"
-                  aria-label="Refresh feed"
-                  onClick={refresh}
-                >
-                  <RefreshCw size={18} />
-                </button>
-              )}
-            </div>
+            )}
             {view === "feed" && (
               <div className="feed-tabs">
+                <h1 className="sr-only">Latest photos</h1>
                 <div role="tablist" aria-label="Feed">
                   <button
                     role="tab"
@@ -749,7 +615,7 @@ export default function Defilter() {
                     className={tab === "everyone" ? "selected" : ""}
                     onClick={() => setTab("everyone")}
                   >
-                    Everyone
+                    Latest
                   </button>
                   <button
                     role="tab"
@@ -762,10 +628,13 @@ export default function Defilter() {
                     Following
                   </button>
                 </div>
-                <span>
-                  <span className="live-dot" />
-                  Latest moments first
-                </span>
+                <button
+                  className="icon-button"
+                  aria-label="Refresh feed"
+                  onClick={refresh}
+                >
+                  <RefreshCw size={18} />
+                </button>
               </div>
             )}
             {view === "explore" && (
@@ -789,7 +658,7 @@ export default function Defilter() {
                 )}
               </label>
             )}
-            {["feed", "explore"].includes(view) && (
+            {view === "explore" && (
               <div className="topic-chips" aria-label="Filter by topic">
                 {["All moments", ...TOPICS].map((t) => (
                   <button
@@ -798,7 +667,7 @@ export default function Defilter() {
                     className={topic === t ? "selected" : ""}
                     onClick={() => setTopic(t)}
                   >
-                    {t === "All moments" && <Aperture size={14} />} {t}
+                    {t}
                   </button>
                 ))}
               </div>
@@ -806,7 +675,7 @@ export default function Defilter() {
             {error ? (
               <div className="error-panel" role="alert">
                 <Info size={23} />
-                <h3>We couldn’t load this just yet.</h3>
+                <h3>Couldn’t load posts</h3>
                 <p>{error}</p>
                 <button className="button secondary" onClick={refresh}>
                   Try again
@@ -815,7 +684,7 @@ export default function Defilter() {
             ) : loading ? (
               <div className="loading-state" role="status">
                 <Loader2 className="spin" size={26} />
-                <span>Finding a little real life…</span>
+                <span>Loading…</span>
               </div>
             ) : (
               <>
@@ -825,7 +694,7 @@ export default function Defilter() {
                     <div>
                       <h2>{person.name}</h2>
                       <span className="muted">@{person.handle}</span>
-                      <p>{person.bio || "Finding the good in the everyday."}</p>
+                      <p>{person.bio || ""}</p>
                       <span className="profile-meta">
                         {person.post_count}{" "}
                         {person.post_count === 1 ? "moment" : "moments"} shared
@@ -875,8 +744,8 @@ export default function Defilter() {
                 {view === "explore" && people.length > 0 && (
                   <div className="people-section">
                     <div className="subheading">
-                      <h3>{query ? "People" : "New around here"}</h3>
-                      <span>No follower scores. Just people.</span>
+                      <h3>{query ? "People" : "People to explore"}</h3>
+                      <span></span>
                     </div>
                     <div className="people-grid">
                       {people.slice(0, 8).map((p) => (
@@ -906,6 +775,7 @@ export default function Defilter() {
                             onOpen={() => openPost(p)}
                             onProfile={() => navigate("profile", p.handle)}
                             onSave={() => toggleSave(p)}
+                            onShare={() => sharePost(p)}
                             onReport={() => {
                               if (ensure())
                                 setModal({ type: "report", post: p });
@@ -915,6 +785,25 @@ export default function Defilter() {
                             }
                           />
                         ))}
+                      </div>
+                    ) : view === "feed" &&
+                      tab === "everyone" &&
+                      !query &&
+                      topic === "All moments" ? (
+                      <div className="feed-intro">
+                        <div>
+                          <h2>Life, unfiltered.</h2>
+                          <p>Take a photo. Share what’s happening.</p>
+                        </div>
+                        <button
+                          className="icon-button"
+                          aria-label="Share your first photo"
+                          onClick={() => {
+                            if (ensure()) setModal({ type: "camera" });
+                          }}
+                        >
+                          <SquarePlus size={26} strokeWidth={1.5} />
+                        </button>
                       </div>
                     ) : (
                       <Empty
@@ -927,14 +816,14 @@ export default function Defilter() {
                         }
                         title={
                           query || topic !== "All moments"
-                            ? "No moments here just yet."
+                            ? "No posts found"
                             : view === "saved"
-                              ? "Keep what makes you pause."
+                              ? "No saved posts"
                               : tab === "following" && view === "feed"
-                                ? "Your kind of company is out there."
+                                ? "Follow people to see their photos"
                                 : view === "profile"
-                                  ? "A story waiting for its first moment."
-                                  : "Every community starts with a hello."
+                                  ? "No posts yet"
+                                  : "No posts yet"
                         }
                         action={
                           <button
@@ -952,10 +841,10 @@ export default function Defilter() {
                             {query || topic !== "All moments"
                               ? "Clear filters"
                               : tab === "following" && view === "feed"
-                                ? "Find your people"
+                                ? "Explore people"
                                 : view === "saved"
                                   ? "Share a moment"
-                                  : "Be part of the beginning"}
+                                  : "Share a photo"}
                           </button>
                         }
                       >
@@ -966,8 +855,8 @@ export default function Defilter() {
                             : tab === "following" && view === "feed"
                               ? "Follow someone to see their everyday moments here."
                               : view === "profile"
-                                ? "No poses needed. An ordinary little piece of today is enough."
-                                : "We’re just getting started. Your ordinary Tuesday could be someone else’s reason to smile."}
+                                ? "Photos shared by this person will appear here."
+                                : "Be the first to share a photo."}
                       </Empty>
                     )}
                     {next && (
@@ -1003,15 +892,10 @@ export default function Defilter() {
                       !query &&
                       topic === "All moments" && (
                         <div className="inspiration">
-                          <div className="subheading">
-                            <div>
-                              <h3>Ordinary is more than enough.</h3>
-                              <p>A little inspiration for your first moment.</p>
-                            </div>
-                            <span className="example-badge">
-                              Examples, not member posts
-                            </span>
-                          </div>
+                          <p className="example-label">
+                            Getting started{" "}
+                            <span>· Example posts, not members</span>
+                          </p>
                           <div className="post-grid examples">
                             {EXAMPLES.map((p) => (
                               <PostCard
@@ -1021,6 +905,7 @@ export default function Defilter() {
                                 onOpen={() => openPost(p)}
                                 onProfile={() => {}}
                                 onSave={() => {}}
+                                onShare={() => {}}
                                 onReport={() => {}}
                                 onDelete={() => {}}
                               />
@@ -1029,17 +914,14 @@ export default function Defilter() {
                         </div>
                       )}
                     {posts.length > 0 && !next && (
-                      <p className="feed-end">
-                        <Sun size={17} />
-                        You’re all caught up. There’s a whole day out there.
-                      </p>
+                      <p className="feed-end">You’re all caught up.</p>
                     )}
                   </>
                 )}
                 {view === "activity" && (
                   <div className="activity-list">
                     <div className="subheading">
-                      <h3>Your connections</h3>
+                      <h3>Recent activity</h3>
                       {notifications.some((n) => !n.seen) && (
                         <button
                           className="text-button"
@@ -1056,10 +938,7 @@ export default function Defilter() {
                       )}
                     </div>
                     {notifications.length === 0 ? (
-                      <Empty
-                        icon={MessageCircle}
-                        title="The start of something good."
-                      >
+                      <Empty icon={MessageCircle} title="No notifications yet">
                         When someone follows you or replies to a moment, you’ll
                         hear about it here.
                       </Empty>
@@ -1099,8 +978,8 @@ export default function Defilter() {
                 {view === "settings" && (
                   <div className="settings-list">
                     <SettingsSection
-                      title="Your little corner"
-                      description="A name, a few words, a little personality."
+                      title="Profile"
+                      description="Edit your name, username, and bio."
                     >
                       <button
                         className="button secondary"
@@ -1150,7 +1029,7 @@ export default function Defilter() {
                       )}
                     </SettingsSection>
                     <SettingsSection
-                      title="Your data belongs to you"
+                      title="Your data"
                       description="Download a JSON copy of your profile, moments, replies, connections, and saved moments. Photo download links are included."
                     >
                       <button
@@ -1184,7 +1063,7 @@ export default function Defilter() {
                       </button>
                     </SettingsSection>
                     <SettingsSection
-                      title="A fresh start"
+                      title="Delete account"
                       description="Permanently delete your profile, uploaded photos, replies, and connections. This cannot be undone."
                     >
                       <button
@@ -1272,109 +1151,100 @@ export default function Defilter() {
               </>
             )}
           </section>
-          <aside className="right-rail">
-            <div className="prompt-card">
-              <div className="prompt-label">
-                <span>
-                  <Sun size={16} />
-                  TODAY’S LITTLE PROMPT
-                </span>
-                <span className="prompt-star">✳</span>
-              </div>
-              <h2>{prompt.title}</h2>
-              <p>{prompt.description}</p>
-              <button
-                className="button light"
-                onClick={() => {
-                  if (ensure())
-                    setModal({ type: "camera", prompt: prompt.title });
-                }}
-              >
-                <Camera size={17} />
-                Give it a shot
-              </button>
-              <small>Just a nudge. Never an assignment.</small>
-            </div>
-            <div className="promise-card">
-              <span className="eyebrow">THE DEFILTER WAY</span>
-              <h3>A breath of fresh social.</h3>
-              <div>
-                <span className="promise-icon coral">
-                  <Camera size={19} />
-                </span>
-                <p>
-                  <strong>Life through your lens</strong>
+          {view === "feed" && (
+            <aside className="right-rail">
+              <div className="rail-account">
+                <button
+                  className="rail-profile"
+                  onClick={() =>
+                    me.profile
+                      ? navigate("profile")
+                      : setModal({ type: me.signedIn ? "profile" : "signin" })
+                  }
+                >
+                  <Avatar
+                    name={me.profile?.name || "You"}
+                    color={me.profile?.color}
+                  />
                   <span>
-                    Captured here. No uploads,
-                    <br />
-                    filters, or beauty tools.
+                    <strong>
+                      {me.profile?.handle || "Your photos. Your people."}
+                    </strong>
+                    <small>
+                      {me.profile?.name || "Join Defilter to get started."}
+                    </small>
                   </span>
-                </p>
+                </button>
+                {!me.profile && (
+                  <button
+                    className="text-button"
+                    onClick={() =>
+                      setModal({ type: me.signedIn ? "profile" : "signin" })
+                    }
+                  >
+                    Join
+                  </button>
+                )}
               </div>
-              <div>
-                <span className="promise-icon sage">
-                  <HeartHandshake size={19} />
-                </span>
+              <section className="rail-note">
+                <h2>Just the camera.</h2>
                 <p>
-                  <strong>Connection over comparison</strong>
-                  <span>
-                    Real conversations.
-                    <br />
-                    No public like counts.
-                  </span>
+                  No uploads. No beauty filters.
+                  <br />
+                  No public like counts.
                 </p>
-              </div>
-              <div>
-                <span className="promise-icon yellow">
-                  <Smile size={19} />
-                </span>
-                <p>
-                  <strong>Come as you are</strong>
-                  <span>
-                    Your face is optional.
-                    <br />
-                    Your perspective is enough.
-                  </span>
-                </p>
-              </div>
+                <button
+                  className="text-button neutral"
+                  onClick={() => setModal({ type: "rules" })}
+                >
+                  How it works
+                </button>
+              </section>
+              <section className="daily-prompt">
+                <h2>Today’s prompt</h2>
+                <p>{prompt.title}</p>
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    if (ensure())
+                      setModal({ type: "camera", prompt: prompt.title });
+                  }}
+                >
+                  Take a photo
+                </button>
+              </section>
               <button
-                className="text-button"
-                onClick={() => setModal({ type: "rules" })}
-              >
-                A few things we believe in <ChevronRight size={15} />
-              </button>
-            </div>
-            <div className="invite-card">
-              <span className="little-flower">✺</span>
-              <h3>
-                Good company starts
-                <br />
-                with one friend.
-              </h3>
-              <p>Make a little space for your people.</p>
-              <button
-                className="button secondary"
+                className="invite-link"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(location.origin);
-                    notify(
-                      "Invite link copied. Send it to someone you’d love to see here.",
-                    );
+                    notify("Invite link copied.");
                   } catch {
                     notify("Share this address: " + location.origin);
                   }
                 }}
               >
-                <Users size={17} />
+                <Users size={16} />
                 Invite a friend
               </button>
-            </div>
-            <div className="rail-footer">
-              <Brand />
-              <p>Human, by design.</p>
-              <span>© {new Date().getFullYear()} Defilter</span>
-            </div>
-          </aside>
+              <footer className="rail-footer">
+                <div>
+                  <button onClick={() => setModal({ type: "about" })}>
+                    About
+                  </button>
+                  <span>·</span>
+                  <button onClick={() => setModal({ type: "rules" })}>
+                    Guidelines
+                  </button>
+                  <span>·</span>
+                  <button onClick={() => setModal({ type: "privacy" })}>
+                    Privacy
+                  </button>
+                </div>
+                <p>© {new Date().getFullYear()} Defilter</p>
+              </footer>
+            </aside>
+          )}
         </main>
         <nav className="mobile-nav" aria-label="Mobile navigation">
           <button
@@ -1400,7 +1270,7 @@ export default function Defilter() {
               if (ensure()) setModal({ type: "camera" });
             }}
           >
-            <Plus size={26} />
+            <SquarePlus size={26} strokeWidth={1.7} />
           </button>
           <button
             aria-label="Activity"
@@ -1433,19 +1303,13 @@ export default function Defilter() {
         </div>
       )}
       {modal?.type === "signin" && (
-        <Modal
-          title="A little less perfect. A lot more you."
-          onClose={() => setModal(null)}
-        >
+        <Modal title="Join Defilter" onClose={() => setModal(null)}>
           <div className="signin-body">
             <span className="signin-icon">
               <Focus size={40} />
             </span>
-            <h3>Come as you are.</h3>
-            <p>
-              Make a little space for real life. Share a camera moment, find
-              your people, and start a conversation.
-            </p>
+            <h3>Share a photo. Stay connected.</h3>
+            <p>Camera-only photos and conversations with people you follow.</p>
             <a
               href="/signin-with-chatgpt?return_to=/"
               target="_top"
@@ -1493,11 +1357,7 @@ export default function Defilter() {
             await refreshMe();
             setModal(null);
             refresh();
-            notify(
-              me.profile
-                ? "Profile updated."
-                : "You’re in. Your first real moment is next.",
-            );
+            notify(me.profile ? "Profile updated." : "Profile created.");
           }}
         />
       )}
@@ -1512,7 +1372,7 @@ export default function Defilter() {
             setTab("everyone");
             setTopic("All moments");
             refresh();
-            notify("A little piece of your real life, shared.");
+            notify("Photo shared.");
           }}
         />
       )}
@@ -1554,7 +1414,7 @@ export default function Defilter() {
         />
       )}
       {modal?.type === "block" && (
-        <Modal title="Give yourself some space." onClose={() => setModal(null)}>
+        <Modal title="Block this person?" onClose={() => setModal(null)}>
           <div className="modal-body">
             <p>
               Block @{modal.handle}? Their moments and replies will disappear
@@ -1644,10 +1504,10 @@ export default function Defilter() {
         <Modal
           title={
             modal.type === "rules"
-              ? "A good place to be real."
+              ? "Community guidelines"
               : modal.type === "privacy"
-                ? "Your life. Your boundaries."
-                : "A little more human."
+                ? "Privacy"
+                : "About Defilter"
           }
           onClose={() => setModal(null)}
         >
@@ -1664,6 +1524,7 @@ function PostCard({
   onOpen,
   onProfile,
   onSave,
+  onShare,
   onReport,
   onDelete,
 }: {
@@ -1672,6 +1533,7 @@ function PostCard({
   onOpen: () => void;
   onProfile: () => void;
   onSave: () => void;
+  onShare: () => void;
   onReport: () => void;
   onDelete: () => void;
 }) {
@@ -1685,20 +1547,19 @@ function PostCard({
         >
           {p.example ? (
             <span className="example-avatar">
-              <Sun size={19} />
+              <Camera size={19} strokeWidth={1.6} />
             </span>
           ) : (
             <Avatar name={p.name} color={p.color} small />
           )}
           <span>
-            <strong>{p.name}</strong>
-            <small>
-              {p.example
-                ? "A little inspiration"
-                : `@${p.handle} · ${timeAgo(p.created_at)}`}
-            </small>
+            <strong>{p.example ? "defilter" : p.handle}</strong>
+            <small>{p.example ? "Example photo" : p.name}</small>
           </span>
         </button>
+        <span className="post-time">
+          {p.example ? "Preview" : timeAgo(p.created_at)}
+        </span>
         {!p.example && (
           <div className="post-menu-wrap">
             <button
@@ -1707,7 +1568,7 @@ function PostCard({
               aria-expanded={menu}
               onClick={() => setMenu(!menu)}
             >
-              <Ellipsis size={20} />
+              <Ellipsis size={22} />
             </button>
             {menu && (
               <div className="post-menu">
@@ -1718,13 +1579,11 @@ function PostCard({
                   }}
                 >
                   {me.profile?.id === p.user_id ? (
-                    <Trash2 size={15} />
+                    <Trash2 size={16} />
                   ) : (
-                    <Flag size={15} />
+                    <Flag size={16} />
                   )}{" "}
-                  {me.profile?.id === p.user_id
-                    ? "Delete moment"
-                    : "Report moment"}
+                  {me.profile?.id === p.user_id ? "Delete post" : "Report post"}
                 </button>
               </div>
             )}
@@ -1737,34 +1596,66 @@ function PostCard({
         aria-label={`Open moment: ${p.caption}`}
       >
         <img src={photoUrl(p)} alt={p.caption} loading="lazy" />
-        <span className={`camera-badge ${p.example ? "example" : ""}`}>
-          {p.example ? <ImageIcon size={12} /> : <Camera size={12} />}{" "}
-          {p.example ? "EXAMPLE" : "CAMERA MOMENT"}
-        </span>
       </button>
-      <div className="post-content">
-        <span className="post-topic">{p.topic}</span>
-        <p>{p.caption}</p>
-        <div className="post-footer">
-          <button className="reply-button" onClick={onOpen}>
-            <MessageCircle size={18} />
-            {p.example
-              ? "A moment like this"
-              : p.comment_count
-                ? `${p.comment_count} ${p.comment_count === 1 ? "reply" : "replies"}`
-                : "Start a conversation"}
+      <div className="post-actions">
+        <button
+          className="icon-button"
+          onClick={onOpen}
+          aria-label={p.example ? "View example" : "View comments"}
+        >
+          <MessageCircle size={25} strokeWidth={1.7} />
+        </button>
+        {!p.example && (
+          <button
+            className="icon-button"
+            onClick={onShare}
+            aria-label="Share post"
+          >
+            <Send size={24} strokeWidth={1.7} />
           </button>
-          {!p.example && (
-            <button
-              className={`icon-button ${p.saved ? "saved" : ""}`}
-              onClick={onSave}
-              aria-label={p.saved ? "Unsave moment" : "Save moment"}
-              aria-pressed={!!p.saved}
-            >
-              <Bookmark size={19} fill={p.saved ? "currentColor" : "none"} />
-            </button>
+        )}
+        <span className="capture-note">
+          {p.example ? (
+            "Example · stock photo"
+          ) : (
+            <>
+              <Camera size={13} />
+              Camera photo
+            </>
           )}
-        </div>
+        </span>
+        {!p.example && (
+          <button
+            className={`icon-button save-action ${p.saved ? "saved" : ""}`}
+            onClick={onSave}
+            aria-label={p.saved ? "Unsave moment" : "Save moment"}
+            aria-pressed={!!p.saved}
+          >
+            <Bookmark
+              size={25}
+              strokeWidth={1.7}
+              fill={p.saved ? "currentColor" : "none"}
+            />
+          </button>
+        )}
+      </div>
+      <div className="post-content">
+        <p>
+          <button
+            className="caption-author"
+            onClick={p.example ? onOpen : onProfile}
+          >
+            {p.example ? "defilter" : p.handle}
+          </button>{" "}
+          {p.caption}
+        </p>
+        <button className="comment-link" onClick={onOpen}>
+          {p.example
+            ? "About this example"
+            : p.comment_count
+              ? `View ${p.comment_count === 1 ? "1 comment" : `all ${p.comment_count} comments`}`
+              : "Add a comment…"}
+        </button>
       </div>
     </article>
   );
@@ -1804,9 +1695,7 @@ function ProfileEditor({
     [busy, setBusy] = useState(false);
   return (
     <Modal
-      title={
-        profile ? "A little about you." : "Let’s put a name to your moments."
-      }
+      title={profile ? "Edit profile" : "Create your profile"}
       onClose={onClose}
     >
       <form
@@ -1832,7 +1721,7 @@ function ProfileEditor({
         <div className="profile-preview">
           <Avatar name={name || "You"} color={color} />
           <div>
-            <strong>Your color, your corner.</strong>
+            <strong>Profile color</strong>
             <div className="color-picker">
               {["coral", "sage", "blue", "yellow", "lilac"].map((c) => (
                 <button
@@ -1856,7 +1745,7 @@ function ProfileEditor({
             required
             maxLength={40}
             value={name}
-            placeholder="What should we call you?"
+            placeholder="Name"
             onChange={(e) => setName(e.target.value)}
           />
         </label>
@@ -1870,7 +1759,7 @@ function ProfileEditor({
               maxLength={24}
               pattern="[a-z][a-z0-9_]{2,23}"
               value={handle}
-              placeholder="your_corner"
+              placeholder="username"
               onChange={(e) =>
                 setHandle(
                   e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""),
@@ -1881,11 +1770,11 @@ function ProfileEditor({
           <small>3–24 characters. Start with a letter.</small>
         </label>
         <label>
-          A few words about you <span className="optional">(optional)</span>
+          Bio <span className="optional">(optional)</span>
           <textarea
             maxLength={180}
             value={bio}
-            placeholder="Small joys, big interests, or just hello."
+            placeholder="About you"
             onChange={(e) => setBio(e.target.value)}
           />
           <small>{bio.length}/180</small>
@@ -1912,7 +1801,7 @@ function ProfileEditor({
         )}
         <button className="button primary full" disabled={busy}>
           {busy ? <Loader2 className="spin" size={18} /> : <Check size={18} />}{" "}
-          {profile ? "Save profile" : "Make yourself at home"}
+          {profile ? "Save profile" : "Create profile"}
         </button>
       </form>
     </Modal>
@@ -2051,11 +1940,7 @@ function CameraComposer({
   };
   return (
     <Modal
-      title={
-        step === "review"
-          ? "One little moment. All yours."
-          : "Life, just as it is."
-      }
+      title={step === "review" ? "New post" : "Create a post"}
       onClose={onClose}
       wide
     >
@@ -2065,14 +1950,10 @@ function CameraComposer({
             <span className="camera-intro-icon">
               <Camera size={43} />
             </span>
-            <h3>
-              You don’t have to be in the photo.
-              <br />
-              Just be in the moment.
-            </h3>
+            <h3>Take a photo to share.</h3>
             <p>
-              A cup of coffee. Your walk home. A beautifully ordinary Tuesday.
-              Open your camera and share what’s real.
+              Use your camera to capture what’s in front of you. No uploads or
+              filters.
             </p>
             {prompt && (
               <div className="prompt-hint">
@@ -2095,7 +1976,7 @@ function CameraComposer({
               </span>
               <span>
                 <Check size={15} />
-                No pressure
+                No edits
               </span>
             </div>
             <p className="fine-print">
@@ -2126,9 +2007,7 @@ function CameraComposer({
                     <Camera size={38} />
                   )}
                   <span>
-                    {busy
-                      ? "Opening your camera…"
-                      : "Your real life goes here."}
+                    {busy ? "Opening your camera…" : "Camera preview"}
                   </span>
                 </div>
               )}
@@ -2147,11 +2026,7 @@ function CameraComposer({
               </div>
             )}
             <div className="camera-controls">
-              <span>
-                Just a little piece
-                <br />
-                of right now.
-              </span>
+              <span>No filters</span>
               <button
                 className="shutter"
                 disabled={!cameraReady || busy}
@@ -2215,18 +2090,18 @@ function CameraComposer({
                 </div>
               )}
               <label>
-                A little context goes a long way
+                Caption
                 <textarea
                   required
                   maxLength={500}
                   value={caption}
                   onChange={(e) => setCaption(e.target.value)}
-                  placeholder="What’s the little story behind this moment?"
+                  placeholder="Write a caption…"
                 />
                 <small>{caption.length}/500</small>
               </label>
               <label>
-                Find its little corner
+                Topic
                 <select
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
@@ -2323,11 +2198,7 @@ function PostDetail({
         .finally(() => setLoading(false));
   }, [p.example, load]);
   return (
-    <Modal
-      title={p.example ? "A little inspiration." : "A moment of real life."}
-      onClose={onClose}
-      wide
-    >
+    <Modal title={p.example ? "Example post" : "Post"} onClose={onClose} wide>
       <div className="detail-layout">
         <div className="detail-photo">
           <img src={photoUrl(p)} alt={p.caption} />
@@ -2359,11 +2230,10 @@ function PostDetail({
           {p.example ? (
             <div className="example-explainer">
               <Sparkles size={23} />
-              <h3>Small moments. Real connection.</h3>
+              <h3>About this example</h3>
               <p>
-                This is an example to spark an idea, not a member’s post or a
-                verified camera capture. Your moment will be taken directly in
-                Defilter, with no upload or editing tools.
+                This stock photo shows how posts look. Member photos are taken
+                with the Defilter camera, without uploads or editing tools.
               </p>
               <small>
                 Illustrative photography from{" "}
@@ -2398,15 +2268,12 @@ function PostDetail({
                   <Flag size={16} />
                 </button>
               </div>
-              <h3 className="replies-heading">A little conversation</h3>
+              <h3 className="replies-heading">Comments</h3>
               <div className="comments">
                 {loading ? (
                   <Loader2 className="spin" size={20} />
                 ) : comments.length === 0 ? (
-                  <p className="muted">
-                    Notice something? Ask a question. A thoughtful hello goes a
-                    long way.
-                  </p>
+                  <p className="muted">No comments yet.</p>
                 ) : (
                   comments.map((c) => (
                     <div key={c.id} className="comment">
@@ -2471,13 +2338,13 @@ function PostDetail({
                 }}
               >
                 <label className="sr-only" htmlFor="reply">
-                  Write a thoughtful reply
+                  Write a comment
                 </label>
                 <textarea
                   id="reply"
                   maxLength={500}
                   value={text}
-                  placeholder="Say something real…"
+                  placeholder="Add a comment…"
                   onChange={(e) => setText(e.target.value)}
                 />
                 <button
@@ -2520,7 +2387,7 @@ function ReportForm({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
-    <Modal title="Help keep this space kind." onClose={onClose}>
+    <Modal title="Report content" onClose={onClose}>
       <form
         className="modal-body form"
         onSubmit={async (e) => {
@@ -2562,7 +2429,7 @@ function ReportForm({
           </select>
         </label>
         <label>
-          A little more context <span className="optional">(optional)</span>
+          Details <span className="optional">(optional)</span>
           <textarea
             maxLength={500}
             value={detail}
@@ -2596,7 +2463,7 @@ function DeleteAccount({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   return (
-    <Modal title="Leave no moments behind." onClose={onClose}>
+    <Modal title="Delete account" onClose={onClose}>
       <form
         className="modal-body form"
         onSubmit={async (e) => {
@@ -2643,7 +2510,7 @@ function DeleteAccount({
           type="button"
           onClick={onClose}
         >
-          Stay a little longer
+          Cancel
         </button>
       </form>
     </Modal>
@@ -2654,26 +2521,22 @@ function InfoContent({ kind }: { kind: string }) {
     <div className="info-content">
       {kind === "about" ? (
         <>
-          <span className="about-flower">✳</span>
-          <h3>You don’t need a better version of yourself to belong.</h3>
+          <h3>Photos without filters.</h3>
           <p>
-            Somewhere along the way, sharing our lives started to feel like
-            presenting them. Defilter is a small invitation to do it
-            differently.
+            Defilter is a place to share everyday photos. Take a picture with
+            the camera, add a caption, and post it. There are no uploads, beauty
+            filters, or editing tools.
           </p>
+          <h4>Share first. Then connect.</h4>
           <p>
-            A coffee that went cold. The light on the walk home. A face that
-            looks like a face. We think the everyday is worth sharing, and that
-            connection starts when the performance stops.
+            Post a photo to start following people and commenting. Your feed
+            shows recent posts in order, with no public like counts.
           </p>
-          <h4>Less polishing. More being.</h4>
+          <h4>About camera photos</h4>
           <p>
-            Take a photo here. Add a little context. Say something thoughtful to
-            someone else. No public like counts, popularity rankings, or
-            pressure to post every day.
-          </p>
-          <p>
-            This is a new, independent community. There’s room to help shape it.
+            Defilter does not add filters or retouch your photos. Devices still
+            process camera images, and a browser cannot verify what is in front
+            of the lens. You can report misleading content from a post’s menu.
           </p>
           <a
             href="https://github.com/Jameslovecs/defilter"

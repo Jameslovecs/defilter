@@ -1,8 +1,8 @@
 # Defilter
 
-**A little less perfect. A lot more you.**
+**Photos without filters.**
 
-A working, camera-first social app for everyday connection. Capture a moment, add context, find your people, and start a conversation. No photo uploads, beauty tools, public like counts, or follower leaderboards.
+A camera-only social app. Take a photo, add a caption, follow people, and leave comments. No photo uploads, beauty tools, public like counts, or follower leaderboards.
 
 **Live app:** https://defilter.jamesbonds520.chatgpt.site
 
@@ -22,7 +22,7 @@ A working, camera-first social app for everyday connection. Capture a moment, ad
 - Export your data as JSON with photo links, delete individual moments, or permanently delete your account and uploaded photos.
 - Review reports and remove content or suspend authors in the owner moderation panel.
 
-All app text is in English. The layout adapts to desktop and mobile, uses semantic dialogs with focus management, and respects reduced-motion preferences. Fonts and example images are served locally.
+All app text is in English. The layout adapts to desktop and mobile, uses semantic dialogs with focus management, and respects reduced-motion preferences. The interface uses system fonts, a single-column photo feed, and photo grids for profiles, saved posts, and Explore. Example images are served locally.
 
 ## What “camera-only” means
 
